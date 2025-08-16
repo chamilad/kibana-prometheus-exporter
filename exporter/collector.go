@@ -59,13 +59,21 @@ type KibanaMetrics struct {
 			UptimeInMillis float64 `json:"uptime_in_millis"`
 			Memory         struct {
 				Heap struct {
-					TotalInBytes int64 `json:"total_in_bytes"`
-					UsedInBytes  int64 `json:"used_in_bytes"`
+					TotalInBytes     int64 `json:"total_in_bytes"`
+					UsedInBytes      int64 `json:"used_in_bytes"`
+					SizeLimitInBytes int64 `json:"size_limit"`
 				} `json:"heap"`
-				ResidentSetSizeInBytes int64 `json:"resident_set_size_in_bytes"`
+				ResidentSetSizeInBytes  int64 `json:"resident_set_size_in_bytes"`
+				ArrayBuffersSizeInBytes int64 `json:"array_buffers_in_bytes"`
+				ExternalSizeInBytes     int64 `json:"external_in_bytes"`
 			} `json:"memory"`
 			// https://github.com/elastic/kibana/blob/9517d067b5d7bb57d89bd62a1f786fda308da26b/packages/core/metrics/core-metrics-server-internal/src/logging/get_ops_metrics_log.ts#L33
 			EventLoopDelayInMillis float64 `json:"event_loop_delay"`
+			EventLoopUtilization   struct {
+				EventLoopUtilizationActive      float64 `json:"active"`
+				EventLoopUtilizationIdle        float64 `json:"idle"`
+				EventLoopUtilizationUtilization float64 `json:"utilization"`
+			} `json:"event_loop_utilization"`
 		} `json:"process"`
 
 		Os struct {
@@ -89,6 +97,12 @@ type KibanaMetrics struct {
 			Disconnects int `json:"disconnects"`
 			Total       int `json:"total"`
 		} `json:"requests"`
+
+		ElasticsearchClient struct {
+			Active int `json:"totalActiveSockets"`
+			Idle   int `json:"totalIdleSockets"`
+			Queue  int `json:"totalQueuedRequests"`
+		} `json:"elasticsearch_client"`
 	} `json:"metrics"`
 }
 
@@ -222,6 +236,7 @@ func (c *KibanaCollector) scrape() (*KibanaMetrics, error) {
 	}
 
 	respContent, err := io.ReadAll(resp.Body)
+	//fmt.Printf("%s\n", respContent)
 	if err != nil {
 		return nil, fmt.Errorf("error while reading response from Kibana status: %s", err)
 	}

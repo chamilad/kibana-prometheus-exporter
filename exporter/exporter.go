@@ -30,24 +30,33 @@ type Exporter struct {
 	collector *KibanaCollector
 
 	// metrics
-	status                prometheus.Gauge
-	coreESStatus          prometheus.Gauge
-	coreSOStatus          prometheus.Gauge
-	concurrentConnections prometheus.Gauge
-	uptime                prometheus.Gauge
-	heapTotal             prometheus.Gauge
-	heapUsed              prometheus.Gauge
-	resSetSize            prometheus.Gauge
-	eventLoopDelay        prometheus.Gauge
-	load1m                prometheus.Gauge
-	load5m                prometheus.Gauge
-	load15m               prometheus.Gauge
-	osMemTotal            prometheus.Gauge
-	osMemUsed             prometheus.Gauge
-	respTimeAvg           prometheus.Gauge
-	respTimeMax           prometheus.Gauge
-	reqDisconnects        prometheus.Gauge
-	reqTotal              prometheus.Gauge
+	status                          prometheus.Gauge
+	coreESStatus                    prometheus.Gauge
+	coreSOStatus                    prometheus.Gauge
+	concurrentConnections           prometheus.Gauge
+	uptime                          prometheus.Gauge
+	heapTotal                       prometheus.Gauge
+	heapUsed                        prometheus.Gauge
+	heapSizeLimit                   prometheus.Gauge
+	resSetSize                      prometheus.Gauge
+	ArrayBuffersSize                prometheus.Gauge
+	ExternalSize                    prometheus.Gauge
+	eventLoopDelay                  prometheus.Gauge
+	eventLoopUtilizationActive      prometheus.Gauge
+	eventLoopUtilizationIdle        prometheus.Gauge
+	eventLoopUtilizationUtilization prometheus.Gauge
+	load1m                          prometheus.Gauge
+	load5m                          prometheus.Gauge
+	load15m                         prometheus.Gauge
+	osMemTotal                      prometheus.Gauge
+	osMemUsed                       prometheus.Gauge
+	respTimeAvg                     prometheus.Gauge
+	respTimeMax                     prometheus.Gauge
+	reqDisconnects                  prometheus.Gauge
+	reqTotal                        prometheus.Gauge
+	elClientTotalActiveSockets      prometheus.Gauge
+	elClientTotalIdleSockets        prometheus.Gauge
+	elClientTotalQueueRequests      prometheus.Gauge
 }
 
 // NewExporter will create a Exporter struct and initialize the metrics
@@ -104,17 +113,53 @@ func NewExporter(namespace string, collector *KibanaCollector) (*Exporter, error
 				Namespace: namespace,
 				Help:      "Kibana process Heap usage in bytes",
 			}),
+		heapSizeLimit: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "heap_size_limit_in_bytes",
+				Namespace: namespace,
+				Help:      "Kibana process Heap size limit in bytes",
+			}),
 		resSetSize: prometheus.NewGauge(
 			prometheus.GaugeOpts{
 				Name:      "resident_set_size_in_bytes",
 				Namespace: namespace,
 				Help:      "Kibana Memory Resident Set Size in bytes",
 			}),
+		ArrayBuffersSize: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "array_buffers_in_bytes",
+				Namespace: namespace,
+				Help:      "Kibana array buffers Size in bytes",
+			}),
+		ExternalSize: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "external_in_bytes",
+				Namespace: namespace,
+				Help:      "Kibana external Size in bytes",
+			}),
 		eventLoopDelay: prometheus.NewGauge(
 			prometheus.GaugeOpts{
 				Name:      "event_loop_delay",
 				Namespace: namespace,
 				Help:      "Kibana NodeJS Event Loop Delay in milliseconds",
+			}),
+		eventLoopUtilizationActive: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "event_loop_utilization_active",
+				Namespace: namespace,
+				Help:      "Kibana NodeJS Event Active Duration in milliseconds",
+			}),
+		eventLoopUtilizationIdle: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "event_loop_utilization_idle",
+				Namespace: namespace,
+				Help:      "Kibana NodeJS Event Idle Duration in milliseconds",
+			}),
+		eventLoopUtilizationUtilization: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "event_loop_utilization_utilization",
+				Namespace: namespace,
+				Help:      "Kibana NodeJS Event Loop Active/Idle in milliseconds",
 			}),
 		load1m: prometheus.NewGauge(
 			prometheus.GaugeOpts{
@@ -170,6 +215,24 @@ func NewExporter(namespace string, collector *KibanaCollector) (*Exporter, error
 				Namespace: namespace,
 				Help:      "Kibana total request count",
 			}),
+		elClientTotalActiveSockets: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "active_sockets_total",
+				Namespace: namespace,
+				Help:      "Kibana total active sockets count to elasticsearch",
+			}),
+		elClientTotalIdleSockets: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "idle_sockets_total",
+				Namespace: namespace,
+				Help:      "Kibana total idle sockets count to elasticsearch",
+			}),
+		elClientTotalQueueRequests: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name:      "queue_requests_total",
+				Namespace: namespace,
+				Help:      "Kibana total queue requests count to elasticsearch",
+			}),
 	}
 
 	return exporter, nil
@@ -209,8 +272,14 @@ func (e *Exporter) parseMetrics(m *KibanaMetrics) error {
 	e.uptime.Set(float64(m.Metrics.Process.UptimeInMillis))
 	e.heapTotal.Set(float64(m.Metrics.Process.Memory.Heap.TotalInBytes))
 	e.heapUsed.Set(float64(m.Metrics.Process.Memory.Heap.UsedInBytes))
+	e.heapSizeLimit.Set(float64(m.Metrics.Process.Memory.Heap.SizeLimitInBytes))
 	e.resSetSize.Set(float64(m.Metrics.Process.Memory.ResidentSetSizeInBytes))
+	e.ArrayBuffersSize.Set(float64(m.Metrics.Process.Memory.ArrayBuffersSizeInBytes))
+	e.ExternalSize.Set(float64(m.Metrics.Process.Memory.ExternalSizeInBytes))
 	e.eventLoopDelay.Set(m.Metrics.Process.EventLoopDelayInMillis)
+	e.eventLoopUtilizationActive.Set(m.Metrics.Process.EventLoopUtilization.EventLoopUtilizationActive)
+	e.eventLoopUtilizationIdle.Set(m.Metrics.Process.EventLoopUtilization.EventLoopUtilizationIdle)
+	e.eventLoopUtilizationUtilization.Set(m.Metrics.Process.EventLoopUtilization.EventLoopUtilizationUtilization)
 	e.load1m.Set(m.Metrics.Os.Load.Load1m)
 	e.load5m.Set(m.Metrics.Os.Load.Load5m)
 	e.load15m.Set(m.Metrics.Os.Load.Load15m)
@@ -220,7 +289,9 @@ func (e *Exporter) parseMetrics(m *KibanaMetrics) error {
 	e.respTimeMax.Set(m.Metrics.ResponseTimes.MaxInMillis)
 	e.reqDisconnects.Set(float64(m.Metrics.Requests.Disconnects))
 	e.reqTotal.Set(float64(m.Metrics.Requests.Total))
-
+	e.elClientTotalActiveSockets.Set(float64(m.Metrics.ElasticsearchClient.Active))
+	e.elClientTotalIdleSockets.Set(float64(m.Metrics.ElasticsearchClient.Idle))
+	e.elClientTotalQueueRequests.Set(float64(m.Metrics.ElasticsearchClient.Queue))
 	return nil
 }
 
@@ -232,8 +303,14 @@ func (e *Exporter) send(ch chan<- prometheus.Metric) error {
 	ch <- e.uptime
 	ch <- e.heapTotal
 	ch <- e.heapUsed
+	ch <- e.heapSizeLimit
 	ch <- e.resSetSize
+	ch <- e.ArrayBuffersSize
+	ch <- e.ExternalSize
 	ch <- e.eventLoopDelay
+	ch <- e.eventLoopUtilizationActive
+	ch <- e.eventLoopUtilizationIdle
+	ch <- e.eventLoopUtilizationUtilization
 	ch <- e.load1m
 	ch <- e.load5m
 	ch <- e.load15m
@@ -243,6 +320,9 @@ func (e *Exporter) send(ch chan<- prometheus.Metric) error {
 	ch <- e.respTimeMax
 	ch <- e.reqDisconnects
 	ch <- e.reqTotal
+	ch <- e.elClientTotalActiveSockets
+	ch <- e.elClientTotalIdleSockets
+	ch <- e.elClientTotalQueueRequests
 
 	return nil
 }
@@ -256,8 +336,14 @@ func (e *Exporter) Describe(ch chan<- *prometheus.Desc) {
 	ch <- e.uptime.Desc()
 	ch <- e.heapTotal.Desc()
 	ch <- e.heapUsed.Desc()
+	ch <- e.heapSizeLimit.Desc()
 	ch <- e.resSetSize.Desc()
+	ch <- e.ArrayBuffersSize.Desc()
+	ch <- e.ExternalSize.Desc()
 	ch <- e.eventLoopDelay.Desc()
+	ch <- e.eventLoopUtilizationActive.Desc()
+	ch <- e.eventLoopUtilizationIdle.Desc()
+	ch <- e.eventLoopUtilizationUtilization.Desc()
 	ch <- e.load1m.Desc()
 	ch <- e.load5m.Desc()
 	ch <- e.load15m.Desc()
@@ -267,6 +353,9 @@ func (e *Exporter) Describe(ch chan<- *prometheus.Desc) {
 	ch <- e.respTimeMax.Desc()
 	ch <- e.reqDisconnects.Desc()
 	ch <- e.reqTotal.Desc()
+	ch <- e.elClientTotalActiveSockets.Desc()
+	ch <- e.elClientTotalIdleSockets.Desc()
+	ch <- e.elClientTotalQueueRequests.Desc()
 }
 
 // Collect is the Exporter implementing prometheus.Collector
